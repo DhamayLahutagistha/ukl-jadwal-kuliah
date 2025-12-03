@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ===================================
+// ENUM
+// ===================================
+
+enum JenisKelamin {
+  L // Laki-Laki
+  P // Perempuan
+}
+
+// ===================================
+// MODELS
+// ===================================
+
+// MODEL 1: DOSEN
+// Dosen bertindak sebagai 'Admin' untuk login.
+model Dosen {
+  id   Int @id @default(autoincrement())
+  nidn Int @unique // Nomor Induk Dosen Nasional
+
+  // --- FIELD UNTUK LOGIN (ROLE: ADMIN) ---
+  username String @unique // Digunakan untuk login Admin
+  password String // Password yang sudah di-hash
+  role     String @default("Admin")
+  // ---------------------------------------
+
+  nama_dosen    String       @db.VarChar(100)
+  jenis_kelamin JenisKelamin
+  alamat        String?      @db.Text
+
+  // Relasi
+  matakuliah  Matakuliah[]
+  penjadwalan Penjadwalan[]
+}
+
+// MODEL 2: MAHASISWA
+// Mahasiswa bertindak sebagai role 'Mahasiswa' untuk login.
+model Mahasiswa {
+  id  Int    @id @default(autoincrement())
+  nim String @unique // Nomor Induk Mahasiswa
+
+  // --- FIELD UNTUK LOGIN (ROLE: MAHASISWA) ---
+  username String @unique // Digunakan untuk login Mahasiswa
+  password String // Password yang sudah di-hash
+  role     String @default("Mahasiswa")
+  // -------------------------------------------
+
+  nama_mahasiswa String       @db.VarChar(100)
+  jenis_kelamin  JenisKelamin
+  jurusan        String // Field tambahan yang logis untuk Mahasiswa
+  alamat         String?      @db.Text // Opsional, bisa dihapus jika tidak perlu
+
+  // Relasi
+  pemilihan MahasiswaMatakuliah[] // Mata kuliah yang diambil Mahasiswa
+}
+
+// MODEL 3: MATAKULIAH
+// Definisi Mata Kuliah.
+model Matakuliah {
+  id              Int    @id @default(autoincrement())
+  id_matakuliah   Int    @unique // ID Matakuliah (misal: kode mata kuliah)
+  nama_matakuliah String @db.VarChar(100)
+  sks             Int // Jumlah SKS (1-6)
+
+  // Relasi 1:N ke Dosen (Dosen Pengampu)
+  dosenId Int
+  dosen   Dosen @relation(fields: [dosenId], references: [id])
+
+  // Relasi
+  penjadwalan Penjadwalan? // Relasi 1:1 ke Penjadwalan
+  pemilihan   MahasiswaMatakuliah[]
+}
+
+// MODEL 4: PENJADWALAN
+// Relasi 1:1 Matakuliah dengan Jadwal.
+model Penjadwalan {
+  id     Int    @id @default(autoincrement())
+  jadwal String @db.VarChar(50) // Contoh: "Senin 08:00-10:00 Ruang A"
+
+  // Relasi N:1 ke Dosen (Dosen yang mengajar di jadwal ini)
+  dosenId Int
+  dosen   Dosen @relation(fields: [dosenId], references: [id])
+
+  // Relasi 1:1 ke Matakuliah
+  matakuliahId         Int                   @unique // Harus unique karena 1 Matkul hanya punya 1 Jadwal
+  matakuliah           Matakuliah            @relation(fields: [matakuliahId], references: [id])
+  mahasiswaMatakuliahs MahasiswaMatakuliah[]
+}
+
+model MahasiswaMatakuliah {
+  id            Int     @id @default(autoincrement())
+  nim           String  @unique // Nomor Induk Mahasiswa
+  mahasiswaId   Int
+  matakuliahId  Int
+  tahun_ajaran  String? @db.VarChar(10) // Contoh: 2024/2025
+  semester      Int? // Contoh: 1 atau 2
+  nilai_akhir   Float?
+  jadwalId      Int
+  jenis_kelamin String  @db.VarChar(1) // L atau P
+
+  // Relasi
+  mahasiswa  Mahasiswa   @relation(fields: [mahasiswaId], references: [id])
+  matakuliah Matakuliah  @relation(fields: [matakuliahId], references: [id])
+  jadwal     Penjadwalan @relation(fields: [jadwalId], references: [id])
+
+  // Agar satu Mahasiswa hanya bisa memilih satu Matakuliah sekali
+  @@unique([mahasiswaId, matakuliahId])
+}
+
+model Analisis {
+  id           Int      @id @default(autoincrement())
+  namaAnalisis String
+  deskripsi    String?
+  createdAt    DateTime @default(now())
+
+  laporan Laporan[] @relation("AnalisisLaporan")
+}
+
+model Laporan {
+  id          Int      @id @default(autoincrement())
+  analisisId  Int
+  filePath    String?
+  tahunAjaran String
+  semester    Int
+  createdAt   DateTime @default(now())
+
+  analisis Analisis @relation("AnalisisLaporan", fields: [analisisId], references: [id])
+}
+
+// model KRS {
+//   id_krs        Int         @id @default(autoincrement())
+//   mahasiswaId  Int
+//   matakuliahId Int
+//   jadwalId     Int
+//   mahasiswa     Mahasiswa   @relation(fields: [mahasiswaId], references: [id])
+//   matakuliah    Matakuliah  @relation(fields: [matakuliahId], references: [id])
+//   jadwal        Penjadwalan @relation(fields: [jadwalId], references: [id])
+// }
